@@ -126,7 +126,6 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: produccion
-      url: http://${{ secrets.OCI_HOST }}
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
