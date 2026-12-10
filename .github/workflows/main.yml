@@ -1,0 +1,233 @@
+name: MAIN · Pruebas, Docker Hub y despliegue en OCI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: produccion-avior
+  cancel-in-progress: false
+
+jobs:
+  pruebas:
+    name: Pruebas automatizadas
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Instalar dependencias del backend
+        working-directory: backend
+        run: npm ci
+
+      - name: Ejecutar tests del backend
+        working-directory: backend
+        run: npm test
+
+      - name: Instalar dependencias del frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Ejecutar tests del frontend con Vitest
+        working-directory: frontend
+        run: npm test
+
+      - name: Compilar el frontend React
+        working-directory: frontend
+        run: npm run build
+
+  guardia:
+    name: Verificar secretos de despliegue
+    runs-on: ubuntu-latest
+    outputs:
+      dockerhub: ${{ steps.check.outputs.dockerhub }}
+      oci: ${{ steps.check.outputs.oci }}
+    steps:
+      - name: Comprobar secretos
+        id: check
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
+        run: |
+          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
+            echo "dockerhub=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dockerhub=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$OCI_HOST" ] && [ -n "$OCI_USER" ] && [ -n "$OCI_SSH_KEY" ]; then
+            echo "oci=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "oci=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$OCI_HOST" ]; then
+            echo "::notice::Faltan secretos de Docker Hub u OCI; la publicación o el despliegue se omiten."
+          fi
+
+  publicar:
+    name: Publicar imágenes en Docker Hub
+    needs: [pruebas, guardia]
+    if: needs.guardia.outputs.dockerhub == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Iniciar sesión en Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir y publicar la API
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/avior-pagos-backend:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/avior-pagos-backend:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Construir y publicar el panel React
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/avior-pagos-frontend:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/avior-pagos-frontend:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  desplegar:
+    name: Desplegar en la VM de OCI
+    needs: [publicar, guardia]
+    if: needs.guardia.outputs.oci == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: http://${{ secrets.OCI_HOST }}
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Preparar llave SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.OCI_SSH_KEY }}
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/avior_oci
+          chmod 600 ~/.ssh/avior_oci
+          ssh-keyscan -H "$OCI_HOST" >> ~/.ssh/known_hosts
+
+      - name: Preparar carpeta de la aplicación en la VM
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/avior_oci "$OCI_USER@$OCI_HOST" \
+            "sudo mkdir -p /opt/avior && sudo chown $OCI_USER:$OCI_USER /opt/avior"
+
+      - name: Copiar docker-compose de producción y script de despliegue
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          scp -i ~/.ssh/avior_oci docker-compose.prod.yml scripts/desplegar-vm.sh \
+            "$OCI_USER@$OCI_HOST:/opt/avior/"
+
+      - name: Enviar variables seguras a la VM
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/avior_oci "$OCI_USER@$OCI_HOST" \
+            'umask 077; cat > /opt/avior/.deploy.env' <<'ENVFILE'
+          DOCKERHUB_USERNAME='${{ secrets.DOCKERHUB_USERNAME }}'
+          DOCKERHUB_TOKEN='${{ secrets.DOCKERHUB_TOKEN }}'
+          POSTGRES_PASSWORD='${{ secrets.POSTGRES_PASSWORD }}'
+          POSTGRES_USER='${{ secrets.POSTGRES_USER }}'
+          POSTGRES_DB='${{ secrets.POSTGRES_DB }}'
+          JWT_SECRET='${{ secrets.JWT_SECRET }}'
+          ADMIN_USERNAME='${{ secrets.ADMIN_USERNAME }}'
+          ADMIN_PASSWORD='${{ secrets.ADMIN_PASSWORD }}'
+          ADMIN_NOMBRE='Administracion AVIOR'
+          SEED_DEMO='false'
+          IMAGE_TAG='latest'
+          ENVFILE
+
+      - name: Ejecutar despliegue con Docker Compose
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          OCI_USER: ${{ secrets.OCI_USER }}
+        run: |
+          ssh -i ~/.ssh/avior_oci "$OCI_USER@$OCI_HOST" \
+            'set -a; . /opt/avior/.deploy.env; set +a; cd /opt/avior; chmod +x desplegar-vm.sh; bash desplegar-vm.sh; rm -f /opt/avior/.deploy.env'
+
+      - name: Verificar el panel por Internet
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+        run: |
+          echo "Verificando http://$OCI_HOST ..."
+          for intento in $(seq 1 12); do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" "http://$OCI_HOST/" || true)
+            if [ "$codigo" = "200" ]; then
+              echo "Panel HTTP 200 en el intento $intento"
+              break
+            fi
+            echo "Intento $intento: HTTP $codigo"
+            sleep 5
+          done
+          echo "--- Salud de la API ---"
+          curl -fsS "http://$OCI_HOST/api/health"
+          echo ""
+          echo "--- Logo oficial ---"
+          curl -fsS -o /dev/null -w "Logo HTTP %{http_code}\n" "http://$OCI_HOST/imagenes/LogoPrincipalAVIOR.png"
+
+      - name: Publicar resultado de la automatización
+        if: always()
+        env:
+          OCI_HOST: ${{ secrets.OCI_HOST }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          {
+            echo "## AVIOR · Resultado de la automatización"
+            echo ""
+            if [ "${{ job.status }}" = "success" ]; then
+              echo "**Estado:** ✅ Despliegue completado"
+            else
+              echo "**Estado:** ❌ El despliegue falló"
+            fi
+            echo ""
+            echo "| Dato | Valor |"
+            echo "| --- | --- |"
+            echo "| IP pública | \`$OCI_HOST\` |"
+            echo "| Panel | http://$OCI_HOST |"
+            echo "| API | http://$OCI_HOST/api/health |"
+            echo "| Imagen frontend | \`$DOCKERHUB_USERNAME/avior-pagos-frontend:latest\` |"
+            echo "| Imagen backend | \`$DOCKERHUB_USERNAME/avior-pagos-backend:latest\` |"
+            echo "| Commit | \`${{ github.sha }}\` |"
+            echo "| Rama | \`${{ github.ref_name }}\` |"
+            echo "| Ejecución | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

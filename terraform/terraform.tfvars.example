@@ -1,0 +1,19 @@
+# ============================================================
+# Copia este archivo como terraform.tfvars y completa los datos.
+# NO subas terraform.tfvars ni oci_api_key.pem a GitHub.
+# ============================================================
+
+tenancy_ocid     = "ocid1.tenancy.oc1..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+user_ocid        = "ocid1.user.oc1..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+fingerprint      = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+private_key_path = "oci_api_key.pem"
+region           = "us-ashburn-1"
+compartment_ocid = "ocid1.compartment.oc1..xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+# Contenido completo de tu clave pública SSH (~/.ssh/id_ed25519.pub)
+ssh_public_key = "ssh-ed25519 AAAA... usuario@equipo"
+
+# Opcional: cambiar el shape (VM.Standard.A1.Flex = ARM Always Free)
+# instance_shape     = "VM.Standard.A1.Flex"
+# instance_ocpus     = 2
+# instance_memory_gb = 8

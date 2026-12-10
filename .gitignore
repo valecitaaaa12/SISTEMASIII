@@ -1,0 +1,38 @@
+# Dependencias
+node_modules/
+**/node_modules/
+
+# Compilados
+frontend/dist/
+coverage/
+
+# Variables de entorno (nunca subir secretos)
+.env
+.env.*
+!/.env.example
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/oci_api_key.pem
+terraform/terraform.tfvars
+terraform/*.auto.tfvars
+terraform/crash.log
+terraform/override.tf
+terraform/override.tf.json
+
+# Claves y certificados
+*.pem
+*.key
+!terraform/oci_api_key.pem.example
+
+# Logs y sistema
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/

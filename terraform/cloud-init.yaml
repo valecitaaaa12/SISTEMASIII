@@ -1,0 +1,33 @@
+#cloud-config
+# ============================================================
+# AVIOR · Preparación automática de la VM Ubuntu de OCI
+# Instala Docker Engine + Docker Compose plugin y crea /opt/avior
+# ============================================================
+package_update: true
+package_upgrade: false
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - git
+  - unzip
+
+runcmd:
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - >
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc]
+    https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable"
+    > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+  - usermod -aG docker ubuntu
+  - mkdir -p /opt/avior
+  - chown ubuntu:ubuntu /opt/avior
+  - docker --version
+  - docker compose version
+
+final_message: "AVIOR VM lista: Docker y Docker Compose instalados."

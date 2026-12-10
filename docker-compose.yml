@@ -1,0 +1,74 @@
+# ============================================================
+# AVIOR · Stack completo para desarrollo / prueba local
+#   docker compose up -d --build
+#   Panel: http://localhost:8080
+# ============================================================
+name: avior-pagos
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-avior}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-avior_local_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-avior_pagos}
+    volumes:
+      - avior_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-avior} -d ${POSTGRES_DB:-avior_pagos}"
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      DATABASE_URL: postgres://${POSTGRES_USER:-avior}:${POSTGRES_PASSWORD:-avior_local_2026}@db:5432/${POSTGRES_DB:-avior_pagos}
+      JWT_SECRET: ${JWT_SECRET:-avior_local_secret_2026_solo_desarrollo}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administración AVIOR}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 30s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+
+volumes:
+  avior_pgdata:
