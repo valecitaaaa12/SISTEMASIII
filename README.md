@@ -17,6 +17,8 @@ Toda la interfaz usa el logo oficial y la paleta de la marca: **`#880016`**, neg
 | Salud de la API | <http://163.176.150.41/api/health> |
 | Región OCI | `sa-saopaulo-1` |
 | Shape | `VM.Standard.E5.Flex` · 1 OCPU / 4 GB |
+| Imágenes | `tinivalda/avior-pagos-frontend` · `tinivalda/avior-pagos-backend` |
+| Docker Hub | <https://hub.docker.com/u/tinivalda> |
 
 ---
 
@@ -161,8 +163,20 @@ Terraform crea:
 - [x] Repositorio publicado en GitHub (`main` y `dev`).
 - [x] VM creada en OCI y aplicación desplegada.
 - [x] IP pública verificada: `163.176.150.41`.
-- [ ] Publicación automática en Docker Hub (pendiente del access token).
-- [ ] Despliegue final desde las imágenes de Docker Hub vía GitHub Actions.
+- [x] Imágenes publicadas en Docker Hub (`:latest`, `:dev` y `:<sha>`).
+- [x] Pipeline `main` completo en verde: pruebas, publicación y despliegue desde Docker Hub.
+- [x] Despliegue final desde las imágenes de Docker Hub vía GitHub Actions verificado en la VM.
+
+### Resultado de la automatización
+
+| Paso | Resultado |
+| --- | --- |
+| Pruebas automatizadas (backend + frontend) | ✅ |
+| Compilación del frontend React | ✅ |
+| Publicación en Docker Hub | ✅ |
+| Despliegue en la VM de OCI por SSH + Compose | ✅ |
+| Verificación del panel por Internet | ✅ HTTP 200 |
+| API y base de datos | ✅ `ok` / `ok` |
 
 ---
 

@@ -20,7 +20,7 @@ se configuran como *GitHub Secrets* y como variables locales.
 
 | Secreto | Ejemplo / valor |
 | --- | --- |
-| `DOCKERHUB_USERNAME` | `valecitaaaa12` |
+| `DOCKERHUB_USERNAME` | `tinivalda` |
 | `DOCKERHUB_TOKEN` | `dckr_pat_...` |
 
 Las imágenes publicadas quedan como:
