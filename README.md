@@ -6,6 +6,18 @@ reportes y comprobantes internos de **AVIOR CORPORATION S.R.L.**
 
 Toda la interfaz usa el logo oficial y la paleta de la marca: **`#880016`**, negro y blanco.
 
+> **Demo en vivo en OCI:** <http://163.176.150.41>
+>
+> Usuario: `admin` · Contraseña: `Admin123!`
+
+| Recurso | Valor |
+| --- | --- |
+| IP pública | `163.176.150.41` |
+| Panel | <http://163.176.150.41> |
+| Salud de la API | <http://163.176.150.41/api/health> |
+| Región OCI | `sa-saopaulo-1` |
+| Shape | `VM.Standard.E5.Flex` · 1 OCPU / 4 GB |
+
 ---
 
 ## 1. Stack
@@ -146,10 +158,11 @@ Terraform crea:
 - [x] Compose local y de producción.
 - [x] Workflows `dev` y `main`.
 - [x] Terraform y scripts de VM.
-- [x] Repositorio publicado en GitHub.
-- [ ] Publicación en Docker Hub (pendiente del token).
-- [ ] VM en OCI (pendiente de capacidad del shape gratuito; reintento automático).
-- [ ] IP pública y resultado final del workflow.
+- [x] Repositorio publicado en GitHub (`main` y `dev`).
+- [x] VM creada en OCI y aplicación desplegada.
+- [x] IP pública verificada: `163.176.150.41`.
+- [ ] Publicación automática en Docker Hub (pendiente del access token).
+- [ ] Despliegue final desde las imágenes de Docker Hub vía GitHub Actions.
 
 ---
 
